@@ -1,20 +1,36 @@
-from rest_framework import viewsets, status
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import viewsets, status, filters, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from .models import StudentProfile, InternshipRequest
+from .permissions import IsStudentOrReadOnly
 from .serializers import StudentProfileSerializer, InternshipRequestSerializer
 
 
 class StudentProfileViewSet(viewsets.ModelViewSet):
     queryset = StudentProfile.objects.select_related('user').all()
     serializer_class = StudentProfileSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 
 class InternshipRequestViewSet(viewsets.ModelViewSet):
     queryset = InternshipRequest.objects.select_related('student__user').all()
     serializer_class = InternshipRequestSerializer
 
-    @action(detail=True, methods=['post'], url_path='approve')
+    # Challenge C: Custom Permission (owner write, authenticated read-only)
+    permission_classes = [IsStudentOrReadOnly]
+
+    # Challenge B: Search & Filter Integration
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+    filterset_fields = ['status']
+    search_fields = ['company_name', 'position']
+
+    @action(
+        detail=True,
+        methods=['post'],
+        url_path='approve',
+        permission_classes=[permissions.IsAdminUser],
+    )
     def approve_request(self, request, pk=None):
         internship_req = self.get_object()
         internship_req.status = 'APPROVED'
@@ -28,7 +44,12 @@ class InternshipRequestViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
-    @action(detail=True, methods=['post'], url_path='reject')
+    @action(
+        detail=True,
+        methods=['post'],
+        url_path='reject',
+        permission_classes=[permissions.IsAdminUser],
+    )
     def reject_request(self, request, pk=None):
         internship_req = self.get_object()
         internship_req.status = 'REJECTED'
